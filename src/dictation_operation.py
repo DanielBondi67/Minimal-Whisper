@@ -24,7 +24,6 @@ class DictationOperation:
         self.stage = 'recording'
         self.recorder = None
         self.worker = None
-        self.clipboard_text = None
         self._lock = threading.Lock()
         self._processes = []
 

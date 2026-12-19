@@ -1,52 +1,55 @@
 # Minimal Whisper
 
 <p align="center">
-  <img src="icons/minimal-whisper.svg" alt="Minimal Whisper logo" width="128" height="128">
+  <img src="icons/minimal-whisper.svg" alt="Minimal Whisper logo" width="112" height="112">
 </p>
 
-Offline voice typing powered by [OpenAI Whisper](https://github.com/openai/whisper). Minimal Whisper includes model downloads, microphone selection and a live level meter, an optional tray icon, and push-to-talk.
+Voice typing and writing for Linux. **Transcribe** turns speech into text. **Write** takes a spoken instruction such as “Write a polite email asking for an extension until Friday” and returns a draft.
 
-## Support
+## Install
 
-Minimal Whisper targets Linux graphical sessions, across distributions and desktop environments, when the session provides the required interfaces:
-
-| Session | Shortcut and text output | Overlay and tray |
-| --- | --- | --- |
-| X11 | Global shortcut and text insertion through Xlib/`xdotool` | Movable overlay; tray is optional |
-| Wayland | XDG Global Shortcuts portal for shortcut press/release and Remote Desktop portal for keyboard input. Portal backend support and user permission are required. If keyboard input is unavailable or declined, the transcription is copied to the clipboard. | Compositor controls window placement; manual positioning is unavailable. Tray is optional. |
-
-Audio capture supports PipeWire (`pw-record`) and PulseAudio (`parecord`). Startup uses `systemd --user` when available, with XDG desktop autostart as a fallback. The app uses XDG configuration, data, and state paths. A desktop without a compatible Wayland portal can use the X11 session if available; other session and audio backends are not currently supported.
-
-## Dependencies
-
-Dependencies: Python 3, PySide6, [OpenAI Whisper](https://github.com/openai/whisper) (`openai-whisper`), `python-xlib`, `ffmpeg`, and one recording client (`pw-record` for PipeWire or `parecord` for PulseAudio). X11 additionally needs `xdotool`. Wayland additionally needs PySide6.QtDBus, `libdbus-1`, and a portal backend with Global Shortcuts and Remote Desktop support. `pactl` is optional and enables friendly source names; without it, PipeWire uses `wpctl` for source discovery. `pavucontrol` and a user systemd manager are optional.
-
-For Arch with PipeWire/X11, install the system dependencies (use PulseAudio equivalents for audio, or add your desktop's compatible portal backend for Wayland), then clone this repository and install the Python environment:
+Use Python 3.11+, PySide6, python-xlib and either PipeWire (`pw-record`) or PulseAudio (`parecord`). Install PyGObject and the AT-SPI 2 introspection bindings from your distribution for direct insertion. For example, on Arch with PipeWire:
 
 ```bash
-sudo pacman -S python python-pip python-virtualenv ffmpeg pipewire pipewire-audio pipewire-pulse wireplumber xdotool
-mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/minimal-whisper"
-python -m venv "${XDG_DATA_HOME:-$HOME/.local/share}/minimal-whisper/venv"
-"${XDG_DATA_HOME:-$HOME/.local/share}/minimal-whisper/venv/bin/pip" install -r requirements.txt
+sudo pacman -S python pyside6 python-xlib python-gobject at-spi2-core pipewire-audio
+git clone https://github.com/DanielBondi67/Minimal-Whisper.git
+cd Minimal-Whisper
 ./install.sh
 ```
 
-Run `./install.sh`, then start **Minimal Whisper** from the application finder. Choose a microphone and model in Settings, download the model while online, then hold the shortcut to record and release it to transcribe. Wayland shortcut and keyboard support depends on the desktop’s portal backend and its permission prompts.
-
-## Models and languages
-
-The model list is `config/models.json`; a user override can be placed at `${XDG_CONFIG_HOME:-$HOME/.config}/minimal-whisper/models.json`. The app only offers model IDs recognized by the installed `openai-whisper` runtime (or an existing local checkpoint path). To check canonical IDs, run:
+If your distribution lacks the Python packages, install them before running the installer:
 
 ```bash
-"${XDG_DATA_HOME:-$HOME/.local/share}/minimal-whisper/venv/bin/python" -c 'import whisper; print("\n".join(whisper.available_models()))'
+env_dir="${XDG_DATA_HOME:-$HOME/.local/share}/minimal-whisper/venv"
+python3 -m venv --system-site-packages "$env_dir"
+"$env_dir/bin/python" -m pip install -r requirements.txt
 ```
 
-Use an exact returned ID in the JSON `model` field. The UI verifies cached model checksums and marks installed models with a tick; select an installed model and click **Uninstall model** to remove its cache file. **Check for new models** scans the installed Whisper package; update `openai-whisper` first to discover IDs added by a newer release. New IDs are saved to the user model list. Downloads only begin when you click **Download model**. Interrupted downloads retain a partial file and resume from the saved byte offset the next time you click **Download model**; the completed checkpoint is checksum-verified before use. If Whisper was running when you selected an uninstalled model, it pauses for the download and starts again with that model after the download completes. Language options are in `config/languages.json` and can be overridden at `${XDG_CONFIG_HOME:-$HOME/.config}/minimal-whisper/languages.json`.
+Open **Minimal Whisper** from the application menu or run `~/.local/bin/minimal-whisper-control --settings`. Keep the checkout in place. The installer links to it and sets up desktop autostart with systemd user services where available. Run `./uninstall.sh` to remove those links and services. Settings and credentials are preserved.
 
-## Remove
+## Providers
 
-Run `./uninstall.sh`. It removes Minimal Whisper’s desktop, service, icon, and command links. It preserves settings, logs, model downloads, Python environment, and project files.
+Run an OpenAI-compatible server such as [LocalAI](https://localai.io/) with a speech model such as [Whisper](https://github.com/openai/whisper), or use a hosted provider. **Providers** lets you set the base URL, key and exact server model ID for each service. Keep the API prefix (usually `/v1`) and omit the operation path.
 
-## License
+| Service | Variables | Request |
+| --- | --- | --- |
+| Transcription | `STT_URL`, `STT_KEY`, `STT_MODEL` | WAV to `/audio/transcriptions` |
+| Writing only | `LLM_URL`, `LLM_KEY`, `LLM_MODEL` | Transcript to `/chat/completions` |
 
-Minimal Whisper is distributed under the [MIT License](LICENSE).
+Both URLs default to `http://localhost:8080/v1`. Replace `whisper-1` and `gemma` with identifiers served by your provider. Leave keys blank for servers without authentication. Transcription works independently of the writing server. For offline use, run all needed models locally. Hosted endpoints receive the corresponding audio or text.
+
+You can also copy [.env.example](.env.example) to `.env` in the checkout. The **Providers** dialog saves to `$XDG_CONFIG_HOME/minimal-whisper/.env` (normally `~/.config/minimal-whisper/.env`, mode 0600). That file overrides the checkout. Environment variables in the running process take highest priority. Keys are stored as plain text in the private file.
+
+Upgrading from local inference? Existing checkpoints are left on disk. Manage models on the server. Minimal Whisper no longer loads checkpoints or downloads models.
+
+## Use
+
+1. Select the input and language, choose **Transcribe** or **Write**, and start Whisper.
+2. Focus an editor. Hold **Super+Ctrl+Y** to speak and release to finish. Alternatively click **Record**, then **Finish**. The overlay × cancels the current operation.
+3. The app inserts at the caret in the editable field focused when processing finishes. **Always copy** also puts successful results on the clipboard. With it off, insertion leaves the clipboard intact. Missing or inaccessible fields, terminals without editable text support and rejected insertions fall back to copying. A brief notice shows the destination. If writing fails, the original instruction is copied.
+
+X11 uses Xlib shortcuts and a draggable overlay. Wayland requires a desktop with the Global Shortcuts portal, PySide6.QtDBus and libdbus-1. The compositor controls placement. Both sessions use AT-SPI for editable fields. Tray support is optional. For microphone names use `pactl` or `wpctl`. To customize languages, copy [languages.json](config/languages.json) into the settings directory and keep the `auto` entry.
+
+## Development
+
+Run `python3 -m unittest discover -s tests -q` with loopback sockets available. Run `python3 tools/preview.py` for offscreen Qt screenshots under `/tmp/minimal-whisper-preview`.

@@ -1,8 +1,4 @@
-"""Wayland global shortcuts and keyboard output via xdg-desktop-portal.
-
-The desktop owns shortcut registration and all keyboard permissions.  No X11
-or compositor-private APIs are used in a Wayland session.
-"""
+"""Wayland global shortcuts via xdg-desktop-portal."""
 
 import secrets
 import ctypes
@@ -16,7 +12,6 @@ PORTAL = 'org.freedesktop.portal.Desktop'
 ROOT = '/org/freedesktop/portal/desktop'
 REQUEST = 'org.freedesktop.portal.Request'
 SHORTCUTS = 'org.freedesktop.portal.GlobalShortcuts'
-REMOTE = 'org.freedesktop.portal.RemoteDesktop'
 REGISTRY = 'org.freedesktop.host.portal.Registry'
 RESPONSE_SLOT = SLOT('on_response(uint,QVariantMap)').encode()
 ACTIVATED_SLOT = SLOT('on_activated(QDBusObjectPath,QString,qulonglong,QVariantMap)').encode()
@@ -316,66 +311,3 @@ def _portal_trigger(shortcut):
     key = {'escape': 'Escape', 'esc': 'Escape', 'return': 'Return',
            'enter': 'Return', 'space': 'space'}.get(key.lower(), key)
     return '+'.join(converted + [key])
-
-
-class RemoteKeyboardPortal:
-    """Request keyboard control; rejected requests fall back to clipboard."""
-
-    def __init__(self):
-        self.bus = QDBusConnection.sessionBus()
-        self.session = None
-        self.error = None
-        try:
-            client = _dbus()
-            results = _request(self.bus, REMOTE, 'CreateSession',
-                               _options_writer({'session_handle_token': _portal_session_id()}))
-            self.session = _unwrap(results.get('session_handle'))
-            if not self.session:
-                raise PortalError('The remote desktop portal did not create a session')
-
-            def select_devices(token):
-                def append(iterator):
-                    client.basic(iterator, client.OBJECT_PATH, _path(self.session))
-                    client.basic(iterator, client.UINT32, 2)
-                    client.vardict(iterator, {'handle_token': token})
-                return append
-            _request(self.bus, REMOTE, 'SelectDevices', select_devices)
-
-            def start(token):
-                def append(iterator):
-                    client.basic(iterator, client.OBJECT_PATH, _path(self.session))
-                    client.basic(iterator, client.STRING, '')
-                    client.vardict(iterator, {'handle_token': token})
-                return append
-            _request(self.bus, REMOTE, 'Start', start)
-        except PortalError as exc:
-            self.error = str(exc)
-            self.session = None
-
-    def type_text(self, text, cancelled=None):
-        if not self.session:
-            return False
-        try:
-            client = _dbus()
-            for character in text:
-                if cancelled and cancelled():
-                    return False
-                codepoint = ord(character)
-                keysym = codepoint if codepoint < 128 else 0x01000000 | codepoint
-                def notify(iterator, pressed):
-                    client.basic(iterator, client.OBJECT_PATH, _path(self.session))
-                    client.vardict(iterator, {})
-                    client.basic(iterator, client.UINT32, keysym)
-                    client.basic(iterator, client.UINT32, pressed)
-                client.call(REMOTE, 'NotifyKeyboardKeysym',
-                            lambda iterator: notify(iterator, 1))
-                try:
-                    if cancelled and cancelled():
-                        return False
-                finally:
-                    client.call(REMOTE, 'NotifyKeyboardKeysym',
-                                lambda iterator: notify(iterator, 0))
-            return True
-        except PortalError as exc:
-            self.error = str(exc)
-            return False

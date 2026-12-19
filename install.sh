@@ -16,7 +16,7 @@ for command in python3; do
 done
 if ((${#missing[@]})); then
     printf 'Missing required commands: %s\n' "${missing[*]}" >&2
-    echo 'See README.md for the Arch package and Python dependency setup.' >&2
+    echo 'See README.md for the Python dependency setup.' >&2
     exit 1
 fi
 
@@ -26,16 +26,12 @@ UI_PYTHON="$(minimal_whisper_resolve_ui_python)" || {
     exit 1
 }
 PTT_PYTHON="$(minimal_whisper_resolve_python)" || {
-    echo 'openai-whisper and python-xlib are missing. Install requirements.txt into Minimal Whisper’s Python environment first.' >&2
+    echo 'PySide6 and python-xlib are missing. Install requirements.txt into Minimal Whisper’s Python environment first.' >&2
     exit 1
 }
 if ! command -v pw-record >/dev/null 2>&1 && ! command -v parecord >/dev/null 2>&1; then
     echo 'No PipeWire or PulseAudio recording client found (pw-record or parecord).' >&2
     echo 'Install a client for the audio server used by this session, then rerun install.sh.' >&2
-    exit 1
-fi
-if [[ "${XDG_SESSION_TYPE:-}" != wayland && -z "${WAYLAND_DISPLAY:-}" ]] && ! command -v xdotool >/dev/null 2>&1; then
-    echo 'The X11 shortcut/text backend requires xdotool.' >&2
     exit 1
 fi
 if [[ "${XDG_SESSION_TYPE:-}" == wayland || -n "${WAYLAND_DISPLAY:-}" ]] && \
@@ -45,17 +41,6 @@ if [[ "${XDG_SESSION_TYPE:-}" == wayland || -n "${WAYLAND_DISPLAY:-}" ]] && \
 fi
 
 mkdir -p "$CONFIG_HOME/minimal-whisper" "$STATE_HOME/minimal-whisper"
-for name in settings.json languages.json models.json; do
-    [[ -e "$CONFIG_HOME/minimal-whisper/$name" ]] ||
-        [[ ! -f "$CONFIG_HOME/openai-whisper/$name" ]] ||
-        cp -p "$CONFIG_HOME/openai-whisper/$name" "$CONFIG_HOME/minimal-whisper/$name"
-done
-if [[ ! -e "$STATE_HOME/minimal-whisper/status.json" && -f "$STATE_HOME/openai-whisper/status.json" ]]; then
-    cp -p "$STATE_HOME/openai-whisper/status.json" "$STATE_HOME/minimal-whisper/status.json"
-fi
-if [[ ! -e "$STATE_HOME/minimal-whisper/ptt.log" && -f "$STATE_HOME/whisper-ptt.log" ]]; then
-    cp -p "$STATE_HOME/whisper-ptt.log" "$STATE_HOME/minimal-whisper/ptt.log"
-fi
 
 user_systemd=0
 control_was_active=0

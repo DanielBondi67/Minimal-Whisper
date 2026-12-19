@@ -1,5 +1,6 @@
 {
-  "model": "base",
+  "mode": "transcribe",
+  "copy_to_clipboard": false,
   "language": "auto",
   "theme": "dark",
   "scale_percent": 100,

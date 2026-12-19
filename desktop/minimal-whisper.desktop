@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Minimal Whisper
-GenericName=Offline Voice Typing
-Comment=Configure and control Minimal Whisper offline transcription
+GenericName=Voice Writing
+Comment=Transcribe speech or draft text from spoken instructions
 Exec=minimal-whisper-control --settings
 TryExec=minimal-whisper-control
 Icon=minimal-whisper

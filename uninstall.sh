@@ -59,5 +59,5 @@ command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f "$I
 
 cat <<'EOF'
 Minimal Whisper integration has been removed.
-Settings, Whisper model files, the Python environment, logs, and the project directory were preserved.
+Settings, the Python environment, logs, and the project directory were preserved.
 EOF

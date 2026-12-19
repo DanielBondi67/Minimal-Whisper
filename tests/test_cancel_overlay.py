@@ -26,6 +26,8 @@ class CancelOverlayTests(unittest.TestCase):
         self.controller.overlay = control.Overlay('dark')
         self.controller.window = SimpleNamespace(message=QLabel())
         self.controller.listener_running = True
+        self.controller.last_phase = 'recording'
+        self.controller.last_notice = 0
         self.controller.dismissed_operation_id = None
         self.controller.overlay_operation_id = None
         self.controller.cancel_waiting = False

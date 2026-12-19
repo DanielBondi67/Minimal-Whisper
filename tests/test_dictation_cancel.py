@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -35,7 +36,7 @@ child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
 Path(sys.argv[3]).write_text(json.dumps([__import__('os').getpid(), child.pid]))
 while not Path(sys.argv[2]).exists():
     time.sleep(.01)
-Path(sys.argv[1]).with_suffix('.txt').write_text(sys.argv[4])
+print(sys.argv[4], flush=True)
 child.kill()
 child.wait()
 '''
@@ -80,8 +81,7 @@ class DictationCancellationTests(unittest.TestCase):
         self.delivery = self.mocks[3]
         self.dictation = listener.Dictation()
         self.addCleanup(self.dictation.cancel)
-        self.dictation.verify_model_is_downloaded = lambda op: 'fake-model'
-        self.dictation._transcription_command = lambda op, model: [
+        self.dictation._transcription_command = lambda op: [
             sys.executable, '-c', TRANSCRIBER, str(op.wav),
             str(self.root / f'{op.id}.go'), str(self.root / f'{op.id}.started'), op.id]
 
@@ -185,6 +185,50 @@ class DictationCancellationTests(unittest.TestCase):
         op.worker.join(timeout=2)
         self.assertFalse(op.worker.is_alive())
         self.dictation.poll()
+        self.delivery.assert_not_called()
+
+    def test_recording_to_writing_via_real_provider_workers(self):
+        from test_providers import Handler, ThreadingHTTPServer, threading
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        Handler.calls.clear()
+        Handler.status = 200
+        url = f'http://127.0.0.1:{server.server_port}/v1'
+        del self.dictation._transcription_command
+        listener.CONFIG.write_text(json.dumps({'mode': 'write'}))
+        with patch.dict(os.environ, {'STT_URL': url, 'LLM_URL': url,
+                                     'STT_KEY': '', 'LLM_KEY': '',
+                                     'STT_MODEL': 'speech', 'LLM_MODEL': 'writing'}):
+            op = self.record()
+            self.dictation.toggle_recording()
+            wait_until(lambda: not self.dictation._completed.empty())
+            self.dictation.poll()
+        self.delivery.assert_called_once_with('written response', self.dictation, op)
+        self.assertEqual([call[0] for call in Handler.calls],
+                         ['/v1/audio/transcriptions', '/v1/chat/completions'])
+        self.assertEqual(json.loads(Handler.calls[1][2])['messages'][-1]['content'], 'spoken words')
+
+    def test_generation_failure_preserves_instruction_in_clipboard(self):
+        listener.CONFIG.write_text(json.dumps({'mode': 'write'}))
+        op = self.record()
+        (self.root / f'{op.id}.go').touch()
+        original = self.dictation._run_provider
+        def fail_generation(operation, command):
+            if 'write' in command:
+                raise RuntimeError('Writing provider unavailable')
+            return original(operation, command)
+        self.dictation._run_provider = fail_generation
+        with patch.object(listener.delivery, 'deliver', return_value='Copied to clipboard') as deliver:
+            self.dictation.stop_and_transcribe()
+            wait_until(lambda: not self.dictation._completed.empty())
+            self.dictation.poll()
+            self.assertEqual(deliver.call_args.args[0], op.id)
+            self.assertTrue(deliver.call_args.kwargs['clipboard_only'])
+        state = json.loads(listener.STATE.read_text())
+        self.assertEqual(state['state'], 'error')
+        self.assertIn('Original transcription copied', state['detail'])
         self.delivery.assert_not_called()
 
     def test_no_child_can_be_spawned_after_cancellation(self):
