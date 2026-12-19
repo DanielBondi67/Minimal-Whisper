@@ -7,3 +7,5 @@ venv/
 settings.json
 status.json
 *.log
+
+.env
