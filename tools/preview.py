@@ -17,8 +17,8 @@ def preview(directory):
     app = ui.QApplication([])
     ui.service_running = lambda: True
     ui.read_audio_sources = lambda: ('mic', [('Built-in microphone', 'mic')])
-    ui.load_config = lambda: dict(stt_url='http://localhost:8080/v1', stt_model='parakeet-cpp-tdt-0.6b-v3',
-                                  llm_url='http://localhost:8080/v1', llm_model='gemma-4-e2b-it-artemis-q3-k-l', stt_key='', llm_key='')
+    ui.load_config = lambda: dict(stt_url='https://example.org/v1', stt_model='speech-model',
+                                  llm_url='https://example.org/v1', llm_model='writing-model', stt_key='', llm_key='')
     status = dict(state='listening')
     ui.read_json = lambda path, defaults: dict(status if path == ui.STATE else defaults)
     ui.write_settings = Mock()
@@ -34,7 +34,7 @@ def preview(directory):
             window.theme_toggle.click()
         status.update(state=phase, updated=time.time(), detail={
             'error': 'Authentication failed. Check the API key and permissions.',
-            'success': 'Inserted and copied to clipboard'}.get(phase, ''))
+            'success': 'Inserted and copied'}.get(phase, ''))
         ctl.refresh_status()
         window.resize(width, 800)
         snap(window, phase)
@@ -42,7 +42,7 @@ def preview(directory):
             snap(ctl.overlay, phase + '-overlay')
         if phase in ('success', 'error'):
             if phase == 'success':
-                ctl.overlay.show_result('Copied to clipboard', False)
+                ctl.overlay.show_result('Copied', False)
                 snap(ctl.overlay, 'clipboard-overlay')
     dialog = ui.ProviderDialog(window)
     dialog.show()

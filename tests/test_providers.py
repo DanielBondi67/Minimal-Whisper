@@ -43,7 +43,7 @@ class ProviderTests(unittest.TestCase):
     def setUp(self):
         Handler.status = 200
         Handler.calls.clear()
-        self.config = {**providers.DEFAULTS, 'stt_url': f'http://127.0.0.1:{self.server.server_port}/v1',
+        self.config = {'stt_model': 'test-speech', 'llm_model': 'test-writing', 'stt_url': f'http://127.0.0.1:{self.server.server_port}/v1',
                        'llm_url': f'http://127.0.0.1:{self.server.server_port}/v1',
                        'stt_key': 'speech-secret', 'llm_key': 'writing-secret'}
 
@@ -57,7 +57,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(headers['Authorization'], 'Bearer speech-secret')
         self.assertIn(b'example wav bytes', body)
         self.assertIn(b'name="language"\r\n\r\nde', body)
-        self.assertIn(b'parakeet-cpp-tdt-0.6b-v3', body)
+        self.assertIn(b'test-speech', body)
 
     def test_writing_uses_separate_provider_configuration(self):
         self.assertEqual(providers.write('Write an email', self.config), 'written response')
@@ -65,7 +65,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(path, '/v1/chat/completions')
         self.assertEqual(headers['Authorization'], 'Bearer writing-secret')
         payload = json.loads(body)
-        self.assertEqual(payload['model'], 'gemma-4-e2b-it-artemis-q3-k-l')
+        self.assertEqual(payload['model'], 'test-writing')
         self.assertEqual(payload['messages'][1]['content'], 'Write an email')
 
     def test_http_errors_are_actionable_and_do_not_leak_secrets(self):
@@ -76,6 +76,16 @@ class ProviderTests(unittest.TestCase):
             self.assertIn(expected, str(error.exception))
             self.assertNotIn('writing-secret', str(error.exception))
 
+    def test_unconfigured_never_sends_requests(self):
+        with patch.object(Path, 'read_text', side_effect=FileNotFoundError), patch.dict('os.environ', {}, clear=True):
+            config = providers.load_config()
+        self.assertFalse(any(config.values()))
+        with self.assertRaisesRegex(providers.ProviderError, 'transcription URL'):
+            providers.transcribe('missing.wav', 'auto', config)
+        with self.assertRaisesRegex(providers.ProviderError, 'writing URL'):
+            providers.write('hello', config)
+        self.assertFalse(Handler.calls)
+
     def test_unavailable_server(self):
         self.config['llm_url'] = 'http://127.0.0.1:1/v1'
         with self.assertRaisesRegex(providers.ProviderError, 'unavailable'):
@@ -83,7 +93,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_config_escaping_precedence_and_permissions(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict('os.environ', {'XDG_CONFIG_HOME': directory}, clear=True):
-            config = {**providers.DEFAULTS, 'stt_key': 'quoted secret # token'}
+            config = {**self.config, 'stt_key': 'quoted secret # token'}
             providers.save_config(config)
             self.assertEqual(providers.config_path().stat().st_mode & 0o777, 0o600)
             self.assertEqual(providers.load_config()['stt_key'], config['stt_key'])

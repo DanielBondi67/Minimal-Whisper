@@ -236,7 +236,7 @@ class DictationCancellationTests(unittest.TestCase):
                 raise RuntimeError('Writing provider unavailable')
             return original(operation, command)
         self.dictation._run_provider = fail_generation
-        with patch.object(listener.delivery, 'deliver', return_value='Copied to clipboard') as deliver:
+        with patch.object(listener.delivery, 'deliver', return_value='Copied') as deliver:
             self.dictation.stop_and_transcribe()
             wait_until(lambda: not self.dictation._completed.empty())
             self.dictation.poll()

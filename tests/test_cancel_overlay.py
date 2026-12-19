@@ -37,7 +37,7 @@ class CancelOverlayTests(unittest.TestCase):
 
     def test_feedback_reuses_overlay_and_cannot_hide_new_recording(self):
         overlay = self.controller.overlay
-        overlay.show_result('Copied to clipboard', False)
+        overlay.show_result('Copied', False)
         self.assertTrue(overlay.feedback.isVisible())
         self.assertFalse(overlay.cancel_button.isVisible())
         self.assertTrue(overlay.feedback_timer.isActive())

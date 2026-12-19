@@ -10,10 +10,7 @@ import urllib.request
 from urllib.parse import urlsplit
 import uuid
 
-DEFAULTS = {
-    'stt_url': 'http://localhost:8080/v1', 'stt_key': '', 'stt_model': 'parakeet-cpp-tdt-0.6b-v3',
-    'llm_url': 'http://localhost:8080/v1', 'llm_key': '', 'llm_model': 'gemma-4-e2b-it-artemis-q3-k-l',
-}
+FIELDS = ('stt_url', 'stt_key', 'stt_model', 'llm_url', 'llm_key', 'llm_model')
 
 
 def config_path():
@@ -21,7 +18,7 @@ def config_path():
 
 
 def load_config(include_environment=True):
-    values = DEFAULTS.copy()
+    values = dict.fromkeys(FIELDS, '')
     for path in (Path(__file__).resolve().parent.parent / '.env', config_path()):
         try:
             for line in path.read_text().splitlines():
@@ -50,7 +47,7 @@ def save_config(values):
     fd, name = tempfile.mkstemp(dir=path.parent, prefix='.env-')
     try:
         with os.fdopen(fd, 'w') as stream:
-            for key in DEFAULTS:
+            for key in FIELDS:
                 value = stored[key] if key.upper() in os.environ else values[key]
                 stream.write(f'{key.upper()}={shlex.quote(str(value))}\n')
         os.replace(name, path)
@@ -98,7 +95,14 @@ def request(url, key, body, content_type):
         raise ProviderError('Provider unavailable or returned invalid data. Check the server and base URL.') from None
 
 
+def require_config(config, prefix):
+    if not all(config.get(prefix + suffix, '').strip() for suffix in ('_url', '_model')):
+        service = 'transcription' if prefix == 'stt' else 'writing'
+        raise ProviderError(f'Set the {service} URL and model in Providers or .env.')
+
+
 def transcribe(path, language, config):
+    require_config(config, 'stt')
     boundary = 'minimal-whisper-' + uuid.uuid4().hex
     parts = []
     def field(name, value):
@@ -116,6 +120,7 @@ def transcribe(path, language, config):
 
 
 def write(instruction, config):
+    require_config(config, 'llm')
     body = json.dumps({'model': config['llm_model'], 'messages': [{'role': 'system', 'content': 'Write the requested text directly. Do not include conversational preambles.'}, {'role': 'user', 'content': instruction}]}).encode()
     result = request(config['llm_url'].rstrip('/') + '/chat/completions', config['llm_key'], body, 'application/json')
     try:

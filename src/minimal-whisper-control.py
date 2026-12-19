@@ -384,7 +384,9 @@ class Overlay(QWidget):
     def show_result(self, detail, error):
         text = detail
         if error:
-            if 'Original transcription copied' in detail:
+            if detail.startswith('Set the '):
+                text = 'Configure providers'
+            elif 'Original transcription copied' in detail:
                 text = 'Writing failed · Original copied'
             elif 'Authentication failed' in detail:
                 text = 'Check your API key'
@@ -719,7 +721,7 @@ class MainWindow(QMainWindow):
         model = config['llm_model' if self.modes[1].isChecked() else 'stt_model']
         key = 'write_shortcut' if self.modes[1].isChecked() else 'shortcut'
         self.hint.setText('Hold ' + shortcut_label(self.settings[key]))
-        self.subtitle.setText(model)
+        self.subtitle.setText(model or 'Configure providers')
         self.subtitle.setToolTip(model)
         self.subtitle.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 

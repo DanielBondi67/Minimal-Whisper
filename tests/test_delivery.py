@@ -7,9 +7,9 @@ class DeliveryTests(unittest.TestCase):
     def test_delivery_paths(self):
         for target, copy, fails, expected, copies in [
             (object(), False, False, 'Inserted into focused field', 0),
-            (object(), True, False, 'Inserted and copied to clipboard', 1),
-            (None, False, False, 'Copied to clipboard', 1),
-            (object(), False, True, 'Copied to clipboard', 1),
+            (object(), True, False, 'Inserted and copied', 1),
+            (None, False, False, 'Copied', 1),
+            (object(), False, True, 'Copied', 1),
         ]:
             with self.subTest(expected=expected), \
                  patch.object(delivery, 'focused_editable', return_value=target), \
@@ -17,6 +17,17 @@ class DeliveryTests(unittest.TestCase):
                  patch.object(delivery, 'copy_text') as clipboard:
                 self.assertEqual(delivery.deliver('hello', copy, lambda: False), expected)
                 self.assertEqual(clipboard.call_count, copies)
+
+    def test_browser_without_accessibility_uses_paste_before_copy_fallback(self):
+        for success in (True, False):
+            with patch.object(delivery, '_x11_target', return_value=(42, 'ctrl+v')), \
+                 patch.object(delivery, 'focused_editable', return_value=None), \
+                 patch.object(delivery, '_paste_x11', return_value=success) as paste, \
+                 patch.object(delivery, 'copy_text') as clipboard:
+                status = delivery.deliver('draft', False, lambda: False)
+                paste.assert_called_once()
+                self.assertEqual(status, 'Inserted into focused field' if success else 'Copied')
+                self.assertEqual(clipboard.called, not success)
 
     def test_cancel_prevents_delivery(self):
         with patch.object(delivery, 'copy_text') as clipboard:
@@ -39,7 +50,7 @@ class AccessibilityTests(unittest.TestCase):
         old = Node(('focused', 'editable'))
         password = Node(('focused', 'editable'), 'password')
         root = Node(children=[Node(children=[Node(children=[old]), Node(('active',), children=[password])])])
-        self.assertIsNone(delivery._find_focused(root, api))
+        self.assertIs(delivery._find_focused(root, api), delivery.BLOCKED)
         password.role = 'text'
         self.assertIs(delivery._find_focused(root, api), password)
 
