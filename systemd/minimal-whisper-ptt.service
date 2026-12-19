@@ -1,5 +1,5 @@
 [Unit]
-Description=Minimal Whisper push-to-talk shortcut listener
+Description=Not So Minimal Whisper push-to-talk shortcut listener
 
 [Service]
 Type=simple

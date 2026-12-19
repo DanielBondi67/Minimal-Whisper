@@ -1,6 +1,6 @@
 ---
 name: efficient-execution
-description: Keep Minimal Whisper implementation and verification focused across UI, listener, delivery and provider changes.
+description: Keep Not So Minimal Whisper implementation and verification focused across UI, listener, delivery and provider changes.
 ---
 
 Check git status and locate the relevant functions with rg. Read only the

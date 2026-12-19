@@ -1,6 +1,6 @@
 ---
 name: ui-evaluation
-description: Evaluate Minimal Whisper Qt layouts and states after visible changes.
+description: Evaluate Not So Minimal Whisper Qt layouts and states after visible changes.
 ---
 
 Run `python3 tools/preview.py` from the checkout. Open the fresh PNGs under

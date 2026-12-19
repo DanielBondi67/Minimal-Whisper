@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Minimal Whisper Push-to-Talk
+Name=Not So Minimal Whisper Push-to-Talk
 Comment=Hold Super+Ctrl+Y to record and transcribe
 Exec=/bin/sh -c "$HOME/.local/bin/minimal-whisper-start ptt"
 TryExec=/bin/sh

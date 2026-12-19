@@ -1,5 +1,5 @@
 [Unit]
-Description=Minimal Whisper tray and settings app
+Description=Not So Minimal Whisper tray and settings app
 After=graphical-session.target
 
 [Service]

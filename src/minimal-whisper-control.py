@@ -544,7 +544,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.app = app
         self.settings = dict(app.settings)
-        self.setWindowTitle('Minimal Whisper')
+        self.setWindowTitle('Not So Minimal Whisper')
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(self.save_settings)
@@ -555,7 +555,7 @@ class MainWindow(QMainWindow):
         box.addLayout(header)
         self.logo = QLabel()
         header.addWidget(self.logo)
-        header.addWidget(label('Minimal Whisper', 'title'))
+        header.addWidget(label('Not So Minimal Whisper', 'title'))
         header.addStretch()
         self.state_badge = label('Checking…', 'badge')
         header.addWidget(self.state_badge)
@@ -932,7 +932,7 @@ class Controller:
         self.tray = (QSystemTrayIcon(make_icon(self.settings['theme']), app)
                      if QSystemTrayIcon.isSystemTrayAvailable() else None)
         self.menu = QMenu()
-        self.status_action = self.menu.addAction('Minimal Whisper: checking…')
+        self.status_action = self.menu.addAction('Not So Minimal Whisper: checking…')
         self.status_action.setEnabled(False)
         self.menu.addSeparator()
         self.settings_action = self.menu.addAction('Settings')
@@ -941,7 +941,7 @@ class Controller:
         self.quit_action = self.menu.addAction('Quit tray app')
         if self.tray:
             self.tray.setContextMenu(self.menu)
-            self.tray.setToolTip('Minimal Whisper · checking status')
+            self.tray.setToolTip('Not So Minimal Whisper · checking status')
             self.tray.activated.connect(self.tray_activated)
         self.settings_action.triggered.connect(self.show_settings)
         self.toggle_action.triggered.connect(self.toggle_service)
@@ -1083,10 +1083,10 @@ class Controller:
                 'recording': 'Listening…', 'transcribing': 'Transcribing speech…',
                 'generating': 'Writing from your instructions…', 'delivering': 'Inserting text…'
             }[state])
-        self.status_action.setText('Minimal Whisper · ' + status)
+        self.status_action.setText('Not So Minimal Whisper · ' + status)
         self.toggle_action.setText('Stop Whisper' if running else 'Start Whisper')
         if self.tray:
-            self.tray.setToolTip('Minimal Whisper · ' + status)
+            self.tray.setToolTip('Not So Minimal Whisper · ' + status)
         if current.get('state') in ('success', 'error') and current.get('updated', 0) > self.last_notice:
             self.last_notice = current['updated']
             detail = current.get('detail') or status
@@ -1111,7 +1111,7 @@ class Controller:
 def main():
     open_settings = '--background' not in sys.argv
     app = QApplication(sys.argv)
-    app.setApplicationName('Minimal Whisper')
+    app.setApplicationName('Not So Minimal Whisper')
     app.setQuitOnLastWindowClosed(False)
     socket = QLocalSocket()
     socket.connectToServer('minimal-whisper-control')
@@ -1123,7 +1123,7 @@ def main():
     QLocalServer.removeServer('minimal-whisper-control')
     server = QLocalServer()
     if not server.listen('minimal-whisper-control'):
-        print(f'Could not create the Minimal Whisper instance socket: {server.errorString()}',
+        print(f'Could not create the Not So Minimal Whisper instance socket: {server.errorString()}',
               file=sys.stderr)
         return 1
     controller = Controller(app, open_settings)

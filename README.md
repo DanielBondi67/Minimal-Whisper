@@ -1,7 +1,7 @@
-# Minimal Whisper
+# Not So Minimal Whisper
 
 <p align="center">
-  <img src="icons/minimal-whisper.svg" alt="Minimal Whisper logo" width="112" height="112">
+  <img src="icons/minimal-whisper.svg" alt="Not So Minimal Whisper logo" width="112" height="112">
 </p>
 
 Voice typing and writing for Linux. **Transcribe** turns speech into text. **Write** takes a spoken instruction such as “Write a polite email asking for an extension until Friday” and returns a draft.
@@ -25,7 +25,7 @@ python3 -m venv --system-site-packages "$env_dir"
 "$env_dir/bin/python" -m pip install -r requirements.txt
 ```
 
-Open **Minimal Whisper** from the application menu or run `~/.local/bin/minimal-whisper-control --settings`. Keep the checkout in place. The installer links to it and sets up desktop autostart with systemd user services where available. Run `./uninstall.sh` to remove those links and services. Settings and credentials are preserved.
+Open **Not So Minimal Whisper** from the application menu or run `~/.local/bin/minimal-whisper-control --settings`. Keep the checkout in place. The installer links to it and sets up desktop autostart with systemd user services where available. Run `./uninstall.sh` to remove those links and services. Settings and credentials are preserved.
 
 ## Providers
 
@@ -40,7 +40,7 @@ Both URLs default to `http://localhost:8080/v1`. Replace `whisper-1` and `gemma`
 
 You can also copy [.env.example](.env.example) to `.env` in the checkout. The **Providers** dialog saves to `$XDG_CONFIG_HOME/minimal-whisper/.env` (normally `~/.config/minimal-whisper/.env`, mode 0600). That file overrides the checkout. Environment variables in the running process take highest priority. Keys are stored as plain text in the private file.
 
-Upgrading from local inference? Existing checkpoints are left on disk. Manage models on the server. Minimal Whisper no longer loads checkpoints or downloads models.
+Upgrading from local inference? Existing checkpoints are left on disk. Manage models on the server. Not So Minimal Whisper no longer loads checkpoints or downloads models.
 
 ## Use
 

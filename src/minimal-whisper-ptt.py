@@ -428,7 +428,7 @@ def main_wayland():
     from wayland_portal import GlobalShortcutPortal
 
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
-    app.setApplicationName('Minimal Whisper')
+    app.setApplicationName('Not So Minimal Whisper')
     try:
         shortcuts = GlobalShortcutPortal(SETTINGS['shortcut'])
     except Exception as exc:

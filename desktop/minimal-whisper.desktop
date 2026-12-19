@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Minimal Whisper
+Name=Not So Minimal Whisper
 GenericName=Voice Writing
 Comment=Transcribe speech or draft text from spoken instructions
 Exec=minimal-whisper-control --settings

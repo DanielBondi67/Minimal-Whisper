@@ -22,11 +22,11 @@ fi
 
 source "$PROJECT_DIR/lib/runtime.sh"
 UI_PYTHON="$(minimal_whisper_resolve_ui_python)" || {
-    echo 'PySide6 is missing. Install requirements.txt into Minimal Whisper’s Python environment first.' >&2
+    echo 'PySide6 is missing. Install requirements.txt into Not So Minimal Whisper’s Python environment first.' >&2
     exit 1
 }
 PTT_PYTHON="$(minimal_whisper_resolve_python)" || {
-    echo 'PySide6 and python-xlib are missing. Install requirements.txt into Minimal Whisper’s Python environment first.' >&2
+    echo 'PySide6 and python-xlib are missing. Install requirements.txt into Not So Minimal Whisper’s Python environment first.' >&2
     exit 1
 }
 if ! command -v pw-record >/dev/null 2>&1 && ! command -v parecord >/dev/null 2>&1; then
@@ -95,5 +95,5 @@ fi
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APP_HOME" || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f "$ICON_HOME" >/dev/null 2>&1 || true
 
-printf 'Installed Minimal Whisper from %s\n' "$PROJECT_DIR"
+printf 'Installed Not So Minimal Whisper from %s\n' "$PROJECT_DIR"
 printf 'Python environments: UI=%s; listener=%s\n' "$UI_PYTHON" "$PTT_PYTHON"

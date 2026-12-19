@@ -58,6 +58,6 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f "$ICON_HOME" >/dev/null 2>&1 || true
 
 cat <<'EOF'
-Minimal Whisper integration has been removed.
+Not So Minimal Whisper integration has been removed.
 Settings, the Python environment, logs, and the project directory were preserved.
 EOF
