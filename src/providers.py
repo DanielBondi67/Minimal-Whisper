@@ -11,8 +11,8 @@ from urllib.parse import urlsplit
 import uuid
 
 DEFAULTS = {
-    'stt_url': 'http://localhost:8080/v1', 'stt_key': '', 'stt_model': 'whisper-1',
-    'llm_url': 'http://localhost:8080/v1', 'llm_key': '', 'llm_model': 'gemma',
+    'stt_url': 'http://localhost:8080/v1', 'stt_key': '', 'stt_model': 'parakeet-cpp-tdt-0.6b-v3',
+    'llm_url': 'http://localhost:8080/v1', 'llm_key': '', 'llm_model': 'gemma-4-e2b-it-artemis-q3-k-l',
 }
 
 

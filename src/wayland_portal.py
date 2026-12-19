@@ -222,7 +222,7 @@ def _unwrap(value):
 
 
 class GlobalShortcutPortal(QObject):
-    def __init__(self, shortcut):
+    def __init__(self, shortcut, write_shortcut):
         super().__init__()
         self.bus = QDBusConnection.sessionBus()
         if not self.bus.isConnected():
@@ -238,7 +238,7 @@ class GlobalShortcutPortal(QObject):
         except PortalError:
             pass
         self.session = None
-        self.shortcut_id = 'push_to_talk'
+        self.modes = {'push_to_talk': 'transcribe', 'push_to_write': 'write'}
         self._active_callback = None
         self._inactive_callback = None
         results = _request(self.bus, SHORTCUTS, 'CreateSession',
@@ -246,7 +246,10 @@ class GlobalShortcutPortal(QObject):
         self.session = _unwrap(results.get('session_handle'))
         if not self.session:
             raise PortalError('The shortcut portal did not create a session')
-        trigger = _portal_trigger(shortcut)
+        triggers = {'push_to_talk': _portal_trigger(shortcut),
+                    'push_to_write': _portal_trigger(write_shortcut)}
+        if len(set(triggers.values())) != 2:
+            raise PortalError('Transcription and writing shortcuts must differ.')
         token = _portal_session_id()
         sender = client.unique_name.replace(':', '_').replace('.', '_')
         request_path = f'{ROOT}/request/{sender}/{token}'
@@ -255,13 +258,14 @@ class GlobalShortcutPortal(QObject):
         def bind(iterator):
             client.basic(iterator, client.OBJECT_PATH, _path(self.session))
             shortcuts = client.open(iterator, client.ARRAY, '(sa{sv})')
-            shortcut = client.open(shortcuts, client.STRUCT)
-            client.basic(shortcut, client.STRING, self.shortcut_id)
-            client.vardict(shortcut, {
-                'description': 'Hold to record and release to transcribe',
-                'preferred_trigger': trigger,
-            })
-            client.close(shortcuts, shortcut)
+            for identifier, trigger in triggers.items():
+                shortcut = client.open(shortcuts, client.STRUCT)
+                client.basic(shortcut, client.STRING, identifier)
+                client.vardict(shortcut, {
+                    'description': 'Hold to ' + self.modes[identifier],
+                    'preferred_trigger': trigger,
+                })
+                client.close(shortcuts, shortcut)
             client.close(iterator, shortcuts)
             client.basic(iterator, client.STRING, '')
             client.vardict(iterator, {'handle_token': token})
@@ -271,10 +275,10 @@ class GlobalShortcutPortal(QObject):
         if actual_path != request_path:
             raise PortalError(f'Unexpected request path from BindShortcuts: {actual_path}')
         response.wait()
-        if not self.bus.connect(PORTAL, _path(self.session), SHORTCUTS, 'Activated',
+        if not self.bus.connect(PORTAL, ROOT, SHORTCUTS, 'Activated',
                                 self, ACTIVATED_SLOT):
             raise PortalError('Could not subscribe to shortcut activation')
-        if not self.bus.connect(PORTAL, _path(self.session), SHORTCUTS, 'Deactivated',
+        if not self.bus.connect(PORTAL, ROOT, SHORTCUTS, 'Deactivated',
                                 self, DEACTIVATED_SLOT):
             raise PortalError('Could not subscribe to shortcut release')
 
@@ -284,13 +288,13 @@ class GlobalShortcutPortal(QObject):
 
     @Slot(QDBusObjectPath, str, 'qulonglong', 'QVariantMap')
     def on_activated(self, _session, shortcut_id, _timestamp, _options):
-        if shortcut_id == self.shortcut_id and self._active_callback:
-            self._active_callback()
+        if _path(_session) == _path(self.session) and shortcut_id in self.modes and self._active_callback:
+            self._active_callback(self.modes[shortcut_id])
 
     @Slot(QDBusObjectPath, str, 'qulonglong', 'QVariantMap')
     def on_deactivated(self, _session, shortcut_id, _timestamp, _options):
-        if shortcut_id == self.shortcut_id and self._inactive_callback:
-            self._inactive_callback()
+        if _path(_session) == _path(self.session) and shortcut_id in self.modes and self._inactive_callback:
+            self._inactive_callback(self.modes[shortcut_id])
 
 
 def _portal_trigger(shortcut):

@@ -210,6 +210,22 @@ class DictationCancellationTests(unittest.TestCase):
                          ['/v1/audio/transcriptions', '/v1/chat/completions'])
         self.assertEqual(json.loads(Handler.calls[1][2])['messages'][-1]['content'], 'spoken words')
 
+    def test_shortcuts_override_selected_mode_and_only_owner_can_finish(self):
+        keys = listener.PushToTalk(self.dictation)
+        for mode, other in [('write', 'transcribe'), ('transcribe', 'write')]:
+            listener.CONFIG.write_text(json.dumps({'mode': other}))
+            keys.press(mode)
+            op = self.dictation.active
+            self.assertEqual(op.settings['mode'], mode)
+            keys.press(other)
+            keys.release(other)
+            self.assertTrue(self.dictation.pressed)
+            keys.release(mode, physically_down=True)
+            self.assertTrue(self.dictation.pressed)
+            keys.release(mode)
+            self.assertFalse(self.dictation.pressed)
+            self.dictation.cancel_current()
+
     def test_generation_failure_preserves_instruction_in_clipboard(self):
         listener.CONFIG.write_text(json.dumps({'mode': 'write'}))
         op = self.record()

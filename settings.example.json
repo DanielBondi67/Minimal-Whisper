@@ -6,5 +6,6 @@
   "scale_percent": 100,
   "audio_source": "",
   "shortcut": "Meta+Ctrl+Y",
+  "write_shortcut": "Meta+Ctrl+U",
   "overlay_position": null
 }

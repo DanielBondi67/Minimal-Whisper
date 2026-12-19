@@ -28,3 +28,32 @@ class ShortcutReleaseGate:
             self.blocked_until_release = False
             return False
         return was_held
+
+
+class PushToTalk:
+    """Only the key that started an operation may finish it."""
+
+    def __init__(self, dictation):
+        self.dictation = dictation
+        self.gates = {mode: ShortcutReleaseGate() for mode in ('transcribe', 'write')}
+        self.owner = None
+
+    def press(self, mode):
+        if not self.gates[mode].press() or self.dictation.active is not None:
+            return
+        self.dictation.start(mode)
+        if self.dictation.pressed:
+            self.owner = (mode, self.dictation.active)
+
+    def release(self, mode, physically_down=False):
+        if not self.gates[mode].release(physically_down):
+            return
+        if self.owner == (mode, self.dictation.active):
+            self.owner = None
+            if self.dictation.pressed:
+                self.dictation.stop_and_transcribe()
+
+    def cancel(self):
+        self.owner = None
+        for gate in self.gates.values():
+            gate.cancel_held_shortcut(gate.held)

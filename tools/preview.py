@@ -17,8 +17,8 @@ def preview(directory):
     app = ui.QApplication([])
     ui.service_running = lambda: True
     ui.read_audio_sources = lambda: ('mic', [('Built-in microphone', 'mic')])
-    ui.load_config = lambda: dict(stt_url='http://localhost:8080/v1', stt_model='whisper-1',
-                                  llm_url='http://localhost:8080/v1', llm_model='gemma', stt_key='', llm_key='')
+    ui.load_config = lambda: dict(stt_url='http://localhost:8080/v1', stt_model='parakeet-cpp-tdt-0.6b-v3',
+                                  llm_url='http://localhost:8080/v1', llm_model='gemma-4-e2b-it-artemis-q3-k-l', stt_key='', llm_key='')
     status = dict(state='listening')
     ui.read_json = lambda path, defaults: dict(status if path == ui.STATE else defaults)
     ui.write_settings = Mock()
@@ -41,7 +41,9 @@ def preview(directory):
         if ctl.overlay.isVisible():
             snap(ctl.overlay, phase + '-overlay')
         if phase in ('success', 'error'):
-            snap(ctl.notice, phase + '-notice')
+            if phase == 'success':
+                ctl.overlay.show_result('Copied to clipboard', False)
+                snap(ctl.overlay, 'clipboard-overlay')
     dialog = ui.ProviderDialog(window)
     dialog.show()
     snap(dialog, 'providers')

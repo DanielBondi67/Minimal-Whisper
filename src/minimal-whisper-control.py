@@ -36,7 +36,7 @@ LEGACY_LANGUAGE_CONFIG = CONFIG_HOME / 'openai-whisper/languages.json'
 BUILTIN_LANGUAGE_CONFIG = Path(__file__).resolve().parent.parent / 'config/languages.json'
 SERVICE = 'minimal-whisper-ptt.service'
 DEFAULTS = {'mode': 'transcribe', 'copy_to_clipboard': False, 'language': 'auto', 'theme': 'dark',
-            'shortcut': 'Meta+Ctrl+Y', 'overlay_position': None,
+            'shortcut': 'Meta+Ctrl+Y', 'write_shortcut': 'Meta+Ctrl+U', 'overlay_position': None,
             'scale_percent': 100, 'audio_source': ''}
 SCALE_PRESETS = (75, 100, 125, 150)
 
@@ -70,7 +70,11 @@ def read_json(path, default):
         candidates.append(LEGACY_STATE)
     for candidate in candidates:
         try:
-            return {**default, **json.loads(candidate.read_text(encoding='utf-8'))}
+            values = json.loads(candidate.read_text(encoding='utf-8'))
+            if (path == SETTINGS and 'write_shortcut' not in values
+                    and values.get('shortcut') in ('Meta+Ctrl+U', 'Ctrl+Meta+U')):
+                values['write_shortcut'] = 'Meta+Ctrl+Y'
+            return {**default, **values}
         except (OSError, ValueError, TypeError):
             continue
     return dict(default)
@@ -305,6 +309,15 @@ class Overlay(QWidget):
         self.cancel_button.setToolTip('Cancel recording or transcription')
         self.cancel_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cancel_button.setFixedSize(round(22 * self.scale), round(22 * self.scale))
+        self.feedback = QLabel()
+        self.feedback.setTextFormat(Qt.TextFormat.PlainText)
+        self.feedback.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.feedback.setWordWrap(True)
+        self.feedback.hide()
+        self.layout.addWidget(self.feedback, 1)
+        self.feedback_timer = QTimer(self)
+        self.feedback_timer.setSingleShot(True)
+        self.feedback_timer.timeout.connect(self.hide)
         self.layout.addWidget(self.dot)
         self.layout.addWidget(self.label)
         self.layout.addWidget(self.wave, 1)
@@ -325,6 +338,7 @@ class Overlay(QWidget):
         self.label.setStyleSheet(
             f'color: {foreground}; font-size: {round(9 * self.scale)}px; '
             f'font-weight: 700; letter-spacing: {round(self.scale)}px;')
+        self.feedback.setStyleSheet(f'font-size:{round(13*self.scale)}px; font-weight:600;')
         self.wave.color = QColor(colors['accent'])
         self.cancel_button.setStyleSheet(
             f'QPushButton {{ background: transparent; color: {foreground}; border: none; '
@@ -359,6 +373,30 @@ class Overlay(QWidget):
         radius = 14 * self.scale
         painter.drawRoundedRect(QRectF(self.rect()), radius, radius)
         painter.end()
+
+    def set_feedback(self, text=''):
+        self.feedback_timer.stop()
+        for widget in (self.dot, self.wave, self.label, self.cancel_button):
+            widget.setVisible(not text)
+        self.feedback.setText(text)
+        self.feedback.setVisible(bool(text))
+
+    def show_result(self, detail, error):
+        text = detail
+        if error:
+            if 'Original transcription copied' in detail:
+                text = 'Writing failed · Original copied'
+            elif 'Authentication failed' in detail:
+                text = 'Check your API key'
+            elif 'unavailable' in detail.lower():
+                text = 'Provider unavailable'
+            elif 'model not found' in detail.lower():
+                text = 'Check URL and model'
+            elif len(detail) > 42:
+                text = 'Error · See settings'
+        self.set_feedback(text)
+        self.show_bottom_center()
+        self.feedback_timer.start(4500 if error else 2200)
 
     def show_bottom_center(self):
         if not self.positioning_supported:
@@ -632,10 +670,13 @@ class MainWindow(QMainWindow):
         self.language.setCurrentIndex(max(0, self.language.findData(self.settings['language'])))
         self.language.currentIndexChanged.connect(lambda: self.schedule_save())
         setting(audio, 'Language', self.language)
-        self.shortcut = QKeySequenceEdit(QKeySequence(self.settings['shortcut']))
-        self.shortcut.setMaximumSequenceLength(1)
-        self.shortcut.keySequenceChanged.connect(self.shortcut_changed)
-        setting(audio, 'Shortcut', self.shortcut)
+        self.shortcuts = {}
+        for key, title in [('shortcut', 'Transcribe'), ('write_shortcut', 'Write')]:
+            editor = QKeySequenceEdit(QKeySequence(self.settings[key]))
+            editor.setMaximumSequenceLength(1)
+            editor.keySequenceChanged.connect(self.shortcut_changed)
+            self.shortcuts[key] = editor
+            setting(audio, title, editor)
 
         output = panel('OUTPUT & APPEARANCE')
         self.copy = button('', self.copy_changed)
@@ -657,6 +698,7 @@ class MainWindow(QMainWindow):
         self.reset.setDisabled(bool(os.environ.get('WAYLAND_DISPLAY')) or
                                os.environ.get('XDG_SESSION_TYPE') == 'wayland')
         setting(output, 'Indicator', self.reset)
+        output.addStretch()
         footer = QHBoxLayout()
         box.addLayout(footer)
         self.message.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -675,7 +717,8 @@ class MainWindow(QMainWindow):
     def update_hint(self):
         config = load_config()
         model = config['llm_model' if self.modes[1].isChecked() else 'stt_model']
-        self.hint.setText('Hold ' + shortcut_label(self.settings['shortcut']))
+        key = 'write_shortcut' if self.modes[1].isChecked() else 'shortcut'
+        self.hint.setText('Hold ' + shortcut_label(self.settings[key]))
         self.subtitle.setText(model)
         self.subtitle.setToolTip(model)
         self.subtitle.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -699,18 +742,32 @@ class MainWindow(QMainWindow):
         self.message.setText('Saving…')
         self._save_timer.start(delay)
 
-    def shortcut_changed(self, sequence):
-        if valid_shortcut_sequence(sequence.toString(QKeySequence.SequenceFormat.PortableText)):
-            self.schedule_save(650)
-        else:
+    def shortcut_values(self):
+        values = {key: editor.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+                  for key, editor in self.shortcuts.items()}
+        if not all(map(valid_shortcut_sequence, values.values())):
             self.message.setText('Enter a complete shortcut to save.')
+        elif len(set(values.values())) < 2:
+            self.message.setText('Choose different shortcuts for Transcribe and Write.')
+        else:
+            return values
+        return None
+
+    def shortcut_changed(self, _sequence):
+        self._save_timer.stop()
+        if self.shortcut_values():
+            self.schedule_save(650)
 
     def save_settings(self):
         self._save_timer.stop()
-        shortcut = self.shortcut.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
-        if not valid_shortcut_sequence(shortcut):
-            shortcut = self.settings['shortcut']
-        updated = dict(shortcut=shortcut, language=self.language.currentData(),
+        shortcuts = self.shortcut_values()
+        if shortcuts is None:
+            for key, editor in self.shortcuts.items():
+                editor.blockSignals(True)
+                editor.setKeySequence(QKeySequence(self.settings[key]))
+                editor.blockSignals(False)
+            shortcuts = {key: self.settings[key] for key in self.shortcuts}
+        updated = dict(**shortcuts, language=self.language.currentData(),
                        audio_source=self.audio_source.currentData() or '',
                        theme='dark' if self.theme_toggle.isChecked() else 'light',
                        mode='write' if self.modes[1].isChecked() else 'transcribe',
@@ -722,7 +779,7 @@ class MainWindow(QMainWindow):
         except OSError:
             self.message.setText('Could not save settings. Check file permissions.')
             return
-        restart = any(updated[k] != self.settings[k] for k in ('shortcut', 'language'))
+        restart = any(updated[k] != self.settings[k] for k in ('shortcut', 'write_shortcut', 'language'))
         self.settings = updated
         self.app.settings = dict(updated)
         self.app.refresh_theme()
@@ -950,16 +1007,6 @@ class Controller:
             self.tray.show()
         self.last_notice = time.time()
         self.last_phase = None
-        self.notice = label('', 'notice')
-        self.notice.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
-                                   Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
-        self.notice.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.notice.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.notice.setFixedWidth(365)
-        self.notice.setWordWrap(True)
-        self.notice_timer = QTimer(self.notice)
-        self.notice_timer.setSingleShot(True)
-        self.notice_timer.timeout.connect(self.notice.hide)
         self.dismissed_operation_id = None
         self.overlay_operation_id = None
         self.cancel_waiting = False
@@ -1029,7 +1076,7 @@ class Controller:
     def refresh_overlay(self, current):
         state = current.get('state', 'stopped')
         operation_id = current.get('operation_id')
-        visible = (self.listener_running and state in ('recording', 'generating', 'transcribing')
+        visible = (self.listener_running and state in ('recording', 'generating', 'transcribing', 'delivering')
                    and (self.dismissed_operation_id is None
                         or operation_id != self.dismissed_operation_id))
         if self.cancel_waiting and (operation_id != self.dismissed_operation_id
@@ -1037,15 +1084,19 @@ class Controller:
             self.cancel_waiting = False
             self.window.message.setText('Cancelled; ready for the next recording.')
         if visible:
+            if not self.overlay.feedback.isHidden():
+                self.overlay.set_feedback()
             self.overlay_operation_id = operation_id
-            label = {'transcribing': 'PROCESSING', 'generating': 'GENERATING'}.get(state, 'LISTENING')
+            label = {'delivering': 'INSERTING', 'transcribing': 'PROCESSING', 'generating': 'GENERATING'}.get(state, 'LISTENING')
             if self.overlay.label.text() != label:
                 self.overlay.label.setText(label)
             self.overlay.wave.set_live_levels(
                 current.get('waveform') if state == 'recording' else None)
             if not self.overlay.isVisible():
                 self.overlay.show_bottom_center()
-        else:
+        elif state not in ('success', 'error') or not self.overlay.feedback_timer.isActive():
+            if state in ('success', 'error') and current.get('updated', 0) > self.last_notice:
+                return
             self.overlay.wave.set_live_levels(None)
             self.overlay.hide()
 
@@ -1061,7 +1112,7 @@ class Controller:
         current = read_json(STATE, {'state': 'stopped'})
         state = current.get('state', 'stopped')
         running = service_running()
-        if not running and state not in ('stopped',):
+        if not running and state not in ('stopped', 'error'):
             state = 'stopped'
         elif running and state == 'stopped':
             state = 'listening'
@@ -1078,7 +1129,6 @@ class Controller:
         self.window.state_badge.setText('●  ' + status)
         self.window.update_service_controls(running, state)
         if state in ('recording', 'transcribing', 'generating', 'delivering'):
-            self.notice.hide()
             self.window.message.setText({
                 'recording': 'Listening…', 'transcribing': 'Transcribing speech…',
                 'generating': 'Writing from your instructions…', 'delivering': 'Inserting text…'
@@ -1095,17 +1145,7 @@ class Controller:
                                          max(100, self.window.message.width()))
             self.window.message.setText(summary)
             self.window.message.setToolTip(detail)
-            self.notice.setText(detail)
-            c = THEMES[self.settings['theme']]
-            self.notice.setStyleSheet(f"""
-                QLabel#notice {{background:{c['panel']}; color:{c['text']}; font-size:14px;
-                               padding:14px; border:1px solid {c['line']}}}""")
-            self.notice.setFixedHeight(self.notice.heightForWidth(self.notice.width()))
-            area = self.notice.screen().availableGeometry()
-            self.notice.move(area.center().x() - self.notice.width() // 2,
-                             area.bottom() - self.notice.height() - 70)
-            self.notice.show()
-            self.notice_timer.start(6500 if state == 'error' else 2500)
+            self.overlay.show_result(detail, current['state'] == 'error')
 
 
 def main():

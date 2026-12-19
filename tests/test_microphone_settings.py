@@ -74,3 +74,15 @@ class WindowTests(unittest.TestCase):
                                ('generating', False), ('success', True), ('error', True)]:
             self.window.update_service_controls(state != 'stopped', state)
             self.assertEqual(self.window.record.isEnabled(), enabled)
+
+    def test_conflict_rejected_and_separate_bindings_persist(self):
+        w = self.window
+        w.shortcuts['write_shortcut'].setKeySequence(w.shortcuts['shortcut'].keySequence())
+        self.assertIn('different shortcuts', w.message.text())
+        self.assertFalse(w._save_timer.isActive())
+        w.shortcuts['write_shortcut'].setKeySequence(control.QKeySequence('Meta+Ctrl+J'))
+        with patch.object(control, 'service_running', return_value=False):
+            w.save_settings()
+        saved = json.loads(self.path.read_text())
+        self.assertEqual(control.QKeySequence(saved['write_shortcut']), control.QKeySequence('Meta+Ctrl+J'))
+        self.assertEqual(control.QKeySequence(saved['shortcut']), control.QKeySequence('Meta+Ctrl+Y'))

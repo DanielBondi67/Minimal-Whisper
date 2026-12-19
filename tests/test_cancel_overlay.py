@@ -35,6 +35,21 @@ class CancelOverlayTests(unittest.TestCase):
             self.controller.cancel_active_operation)
         self.addCleanup(self.controller.overlay.close)
 
+    def test_feedback_reuses_overlay_and_cannot_hide_new_recording(self):
+        overlay = self.controller.overlay
+        overlay.show_result('Copied to clipboard', False)
+        self.assertTrue(overlay.feedback.isVisible())
+        self.assertFalse(overlay.cancel_button.isVisible())
+        self.assertTrue(overlay.feedback_timer.isActive())
+        self.controller.refresh_overlay({'state': 'generating', 'operation_id': 'next'})
+        self.assertFalse(overlay.feedback_timer.isActive())
+        self.assertFalse(overlay.feedback.isVisible())
+        self.assertTrue(overlay.cancel_button.isVisible())
+        self.assertEqual(overlay.label.text(), 'GENERATING')
+        overlay.show_result('Inserted into focused field', False)
+        overlay.feedback_timer.timeout.emit()
+        self.assertFalse(overlay.isVisible())
+
     def test_cancel_hides_only_the_cancelled_run_without_waiting_for_an_idle_poll(self):
         self.controller.refresh_overlay({'state': 'transcribing', 'operation_id': 'old'})
         self.assertTrue(self.controller.overlay.isVisible())

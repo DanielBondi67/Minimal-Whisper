@@ -36,7 +36,7 @@ Run an OpenAI-compatible server such as [LocalAI](https://localai.io/) with a sp
 | Transcription | `STT_URL`, `STT_KEY`, `STT_MODEL` | WAV to `/audio/transcriptions` |
 | Writing only | `LLM_URL`, `LLM_KEY`, `LLM_MODEL` | Transcript to `/chat/completions` |
 
-Both URLs default to `http://localhost:8080/v1`. Replace `whisper-1` and `gemma` with identifiers served by your provider. Leave keys blank for servers without authentication. Transcription works independently of the writing server. For offline use, run all needed models locally. Hosted endpoints receive the corresponding audio or text.
+Both URLs default to `http://localhost:8080/v1`. The LocalAI defaults are `parakeet-cpp-tdt-0.6b-v3` and `gemma-4-e2b-it-artemis-q3-k-l`. For another server, enter the identifiers it serves. Leave keys blank for servers without authentication. Transcription works independently of the writing server. For offline use, run all needed models locally. Hosted endpoints receive the corresponding audio or text.
 
 You can also copy [.env.example](.env.example) to `.env` in the checkout. The **Providers** dialog saves to `$XDG_CONFIG_HOME/minimal-whisper/.env` (normally `~/.config/minimal-whisper/.env`, mode 0600). That file overrides the checkout. Environment variables in the running process take highest priority. Keys are stored as plain text in the private file.
 
@@ -45,8 +45,8 @@ Upgrading from local inference? Existing checkpoints are left on disk. Manage mo
 ## Use
 
 1. Select the input and language, choose **Transcribe** or **Write**, and start Whisper.
-2. Focus an editor. Hold **Super+Ctrl+Y** to speak and release to finish. Alternatively click **Record**, then **Finish**. The overlay × cancels the current operation.
-3. The app inserts at the caret in the editable field focused when processing finishes. **Always copy** also puts successful results on the clipboard. With it off, insertion leaves the clipboard intact. Missing or inaccessible fields, terminals without editable text support and rejected insertions fall back to copying. A brief notice shows the destination. If writing fails, the original instruction is copied.
+2. Focus an editor. Hold **Super+Ctrl+Y** to transcribe or **Super+Ctrl+U** to write. Release to finish. Both shortcuts are editable and override the selected mode for that recording. Alternatively click **Record**, then **Finish**. The overlay × cancels the current operation.
+3. The app inserts at the caret in the editable field focused when processing finishes. **Always copy** also puts successful results on the clipboard. With it off, insertion leaves the clipboard intact. Missing or inaccessible fields, terminals without editable text support and rejected insertions fall back to copying. The recording indicator briefly shows the destination or an error. If writing fails, the original instruction is copied.
 
 X11 uses Xlib shortcuts and a draggable overlay. Wayland requires a desktop with the Global Shortcuts portal, PySide6.QtDBus and libdbus-1. The compositor controls placement. Both sessions use AT-SPI for editable fields. Tray support is optional. For microphone names use `pactl` or `wpctl`. To customize languages, copy [languages.json](config/languages.json) into the settings directory and keep the `auto` entry.
 

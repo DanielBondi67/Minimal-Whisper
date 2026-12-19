@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audio_backend import AudioBackend
 from audio_waveform import pcm_waveform_levels, wav_data_offset
 from dictation_operation import DictationOperation, OperationCancelled
-from shortcut_cancel import ShortcutReleaseGate
+from shortcut_cancel import PushToTalk
 from providers import load_config
 import delivery
 
@@ -25,7 +25,7 @@ LEGACY_CONFIG = CONFIG_HOME / 'openai-whisper/settings.json'
 STATE = STATE_HOME / 'minimal-whisper/status.json'
 PTT_PID = STATE_HOME / 'minimal-whisper/ptt.pid'
 DEFAULTS = {'mode': 'transcribe', 'copy_to_clipboard': False, 'language': 'auto',
-            'shortcut': 'Meta+Ctrl+Y', 'audio_source': ''}
+            'shortcut': 'Meta+Ctrl+Y', 'write_shortcut': 'Meta+Ctrl+U', 'audio_source': ''}
 
 
 def load_settings():
@@ -34,7 +34,10 @@ def load_settings():
         settings = json.loads(config.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         settings = {}
-    return {**DEFAULTS, **settings}
+    merged = {**DEFAULTS, **settings}
+    if 'write_shortcut' not in settings and merged['shortcut'] in ('Meta+Ctrl+U', 'Ctrl+Meta+U'):
+        merged['write_shortcut'] = 'Meta+Ctrl+Y'
+    return merged
 
 
 SETTINGS = load_settings()
@@ -128,7 +131,7 @@ class Dictation:
             set_state(state, detail, waveform, operation.id)
             return True
 
-    def start(self):
+    def start(self, mode=None):
         # Repeated presses while transcribing never create another recording.
         if self.active is not None or self.cancel_pending.is_set():
             return
@@ -136,6 +139,8 @@ class Dictation:
         MODEL = load_config()['stt_model']
         operation = DictationOperation()
         operation.settings = load_settings()
+        if mode is not None:
+            operation.settings['mode'] = mode
         with self._lock:
             self.active = operation
         try:
@@ -350,22 +355,27 @@ def main():
     from Xlib import X, display, error
     dpy = display.Display()
     root = dpy.screen().root
-    keycode, base_mods = shortcut_parts(SETTINGS['shortcut'], dpy)
-    variants = (base_mods, base_mods | X.LockMask,
-                base_mods | X.Mod2Mask, base_mods | X.LockMask | X.Mod2Mask)
-    try:
-        for mods in variants:
-            root.grab_key(keycode, mods, False, X.GrabModeAsync, X.GrabModeAsync)
+    bindings = {}
+    for mode, option in [('transcribe', 'shortcut'), ('write', 'write_shortcut')]:
+        binding = shortcut_parts(SETTINGS[option], dpy)
+        if binding in bindings:
+            raise ValueError('Transcription and writing shortcuts must differ.')
+        bindings[binding] = mode
+    locks = (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask)
+    for (keycode, mods), mode in bindings.items():
+        catcher = error.CatchError(error.BadAccess)
+        for lock in locks:
+            root.grab_key(keycode, mods | lock, False, X.GrabModeAsync, X.GrabModeAsync,
+                          onerror=catcher)
         dpy.sync()
-    except error.BadAccess as exc:
-        raise RuntimeError(f'{SETTINGS["shortcut"]} is already grabbed by another application') from exc
-
-    log(f'listening on {SETTINGS["shortcut"]} (layout keycode {keycode}), model={MODEL}')
+        if catcher.get_error():
+            raise RuntimeError(f'The {mode} shortcut is already in use. Choose another shortcut.')
+    log(f'listening on {SETTINGS["shortcut"]} and {SETTINGS["write_shortcut"]}')
     PTT_PID.parent.mkdir(parents=True, exist_ok=True)
     PTT_PID.write_text(f'{os.getpid()}\n', encoding='ascii')
     set_state('listening')
     dictation = Dictation()
-    shortcut_gate = ShortcutReleaseGate()
+    shortcut_gate = PushToTalk(dictation)
 
     stopping = threading.Event()
     toggle = threading.Event()
@@ -383,7 +393,7 @@ def main():
     try:
         while not stopping.is_set():
             if dictation.cancel_pending.is_set():
-                shortcut_gate.cancel_held_shortcut(shortcut_gate.held)
+                shortcut_gate.cancel()
             dictation.poll()
             app.processEvents()
             if toggle.is_set():
@@ -393,28 +403,29 @@ def main():
                 select.select([dpy.fileno()], [], [], 0.02)
                 continue
             event = dpy.next_event()
-            if event.type == X.KeyPress and event.detail == keycode:
-                keymap = dpy.query_keymap()
-                physically_down = bool(keymap[keycode // 8] & (1 << (keycode % 8)))
-                if (not physically_down or event.state & base_mods != base_mods
-                        or not shortcut_gate.press()):
-                    continue
-                try:
-                    dictation.start()
-                except Exception as exc:
-                    log(f'recording error: {exc!r}')
-                    set_state('error', str(exc))
-            elif event.type == X.KeyRelease and event.detail == keycode:
-                keymap = dpy.query_keymap()
-                physically_down = bool(keymap[keycode // 8] & (1 << (keycode % 8)))
-                if shortcut_gate.release(physically_down) and dictation.pressed:
-                    dictation.stop_and_transcribe()
+            if event.type not in (X.KeyPress, X.KeyRelease):
+                continue
+            keycode = event.detail
+            keymap = dpy.query_keymap()
+            physically_down = bool(keymap[keycode // 8] & (1 << (keycode % 8)))
+            if event.type == X.KeyPress:
+                mode = bindings.get((keycode, event.state & ~(X.LockMask | X.Mod2Mask)))
+                if mode and physically_down:
+                    try:
+                        shortcut_gate.press(mode)
+                    except Exception as exc:
+                        set_state('error', str(exc))
+            else:
+                for (key, _mods), mode in bindings.items():
+                    if keycode == key:
+                        shortcut_gate.release(mode, physically_down)
     except KeyboardInterrupt:
         pass
     finally:
         dictation.cancel()
-        for mods in variants:
-            root.ungrab_key(keycode, mods)
+        for keycode, mods in bindings:
+            for lock in locks:
+                root.ungrab_key(keycode, mods | lock)
         dpy.sync()
         dpy.close()
         PTT_PID.unlink(missing_ok=True)
@@ -430,7 +441,7 @@ def main_wayland():
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
     app.setApplicationName('Not So Minimal Whisper')
     try:
-        shortcuts = GlobalShortcutPortal(SETTINGS['shortcut'])
+        shortcuts = GlobalShortcutPortal(SETTINGS['shortcut'], SETTINGS['write_shortcut'])
     except Exception as exc:
         message = (f'Could not register the push-to-talk shortcut with the XDG Global '
                    f'Shortcuts portal: {exc}')
@@ -439,25 +450,18 @@ def main_wayland():
         set_state('error', message)
         return 2
     dictation = Dictation()
-    shortcut_gate = ShortcutReleaseGate()
+    shortcut_gate = PushToTalk(dictation)
 
-    def pressed():
+    def pressed(mode):
         tick()
-        if not shortcut_gate.press():
-            return
-        if not dictation.pressed:
-            try:
-                dictation.start()
-            except Exception as exc:
-                log(f'recording error: {exc!r}')
-                set_state('error', str(exc))
+        try:
+            shortcut_gate.press(mode)
+        except Exception as exc:
+            set_state('error', str(exc))
 
-    def released():
+    def released(mode):
         tick()
-        if not shortcut_gate.release():
-            return
-        if dictation.pressed:
-            dictation.stop_and_transcribe()
+        shortcut_gate.release(mode)
 
     shortcuts.set_callbacks(pressed, released)
     PTT_PID.parent.mkdir(parents=True, exist_ok=True)
@@ -477,7 +481,7 @@ def main_wayland():
 
     def tick():
         if dictation.cancel_pending.is_set():
-            shortcut_gate.cancel_held_shortcut(shortcut_gate.held)
+            shortcut_gate.cancel()
         dictation.poll()
         if toggle.is_set():
             toggle.clear()

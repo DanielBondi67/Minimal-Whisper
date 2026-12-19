@@ -57,7 +57,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(headers['Authorization'], 'Bearer speech-secret')
         self.assertIn(b'example wav bytes', body)
         self.assertIn(b'name="language"\r\n\r\nde', body)
-        self.assertIn(b'whisper-1', body)
+        self.assertIn(b'parakeet-cpp-tdt-0.6b-v3', body)
 
     def test_writing_uses_separate_provider_configuration(self):
         self.assertEqual(providers.write('Write an email', self.config), 'written response')
@@ -65,7 +65,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(path, '/v1/chat/completions')
         self.assertEqual(headers['Authorization'], 'Bearer writing-secret')
         payload = json.loads(body)
-        self.assertEqual(payload['model'], 'gemma')
+        self.assertEqual(payload['model'], 'gemma-4-e2b-it-artemis-q3-k-l')
         self.assertEqual(payload['messages'][1]['content'], 'Write an email')
 
     def test_http_errors_are_actionable_and_do_not_leak_secrets(self):
