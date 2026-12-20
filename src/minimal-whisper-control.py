@@ -709,7 +709,6 @@ class MainWindow(QMainWindow):
         footer.addWidget(self.toggle)
         self.apply_theme()
         self.update_service_controls(False)
-        self.resize(round(760 * self.scale), self.height())
 
     def configure(self):
         if ProviderDialog(self).exec():
@@ -824,8 +823,6 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self):
         c = THEMES[self.settings['theme']]
-        old_width = self.width()
-        previous = getattr(self, 'scale', 1)
         self.scale = self.settings['scale_percent'] / 100
         px = lambda n: round(n * self.scale)
         self.logo.setPixmap(make_icon(self.settings['theme']).pixmap(px(36), px(36)))
@@ -864,15 +861,12 @@ class MainWindow(QMainWindow):
             QProgressBar::chunk {{ background:{c['text']}; border-radius:3px }}
         """)
         self.ensurePolished()
-        self.setMinimumHeight(0)
-        self.setMaximumHeight(16777215)
         for layout in [self.hero, *self.forms, self.layout_box]:
             layout.invalidate()
             layout.activate()
-        self.setMinimumWidth(max(px(660), self.centralWidget().minimumSizeHint().width()))
-        self.setFixedHeight(self.centralWidget().sizeHint().height())
-        if previous != self.scale:
-            self.resize(round(old_width * self.scale / previous), self.height())
+        content = self.centralWidget()
+        self.setFixedSize(max(px(760), content.minimumSizeHint().width()),
+                          content.sizeHint().height())
 
     def show_inputs(self):
         self.refresh_audio_sources()

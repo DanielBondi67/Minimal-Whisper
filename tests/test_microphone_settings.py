@@ -53,18 +53,20 @@ class WindowTests(unittest.TestCase):
         self.window.save_settings()
         self.assertEqual(json.loads(self.path.read_text())['audio_source'], 'mic')
 
-    def test_resize_and_scale_down(self):
+    def test_fixed_window_and_scale_down(self):
         w = self.window
         heights = []
         for percent in (150, 125, 100, 75):
             w.scale_selector.setCurrentIndex(w.scale_selector.findData(percent))
-            w.resize(w.minimumWidth(), 100)
+            self.assertEqual(w.minimumSize(), w.maximumSize())
+            w.resize(100, 100)
             self.qt.processEvents()
             heights.append(w.height())
             width = w.width()
             w.resize(width + 200, 1500)
             self.assertEqual(w.height(), heights[-1])
-            self.assertEqual(w.width(), width + 200)
+            self.assertEqual(w.width(), width)
+            self.assertEqual(width, round(760 * percent / 100))
             for btn in w.findChildren(QPushButton):
                 self.assertLess(btn.fontMetrics().horizontalAdvance(btn.text()), btn.width())
         self.assertTrue(all(a > b for a, b in zip(heights, heights[1:])))
