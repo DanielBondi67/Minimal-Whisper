@@ -214,7 +214,7 @@ class DictationCancellationTests(unittest.TestCase):
         keys = listener.PushToTalk(self.dictation)
         for mode, other in [('write', 'transcribe'), ('transcribe', 'write')]:
             listener.CONFIG.write_text(json.dumps({'mode': other}))
-            keys.press(mode)
+            keys.press(mode, timestamp=100)
             op = self.dictation.active
             self.assertEqual(op.settings['mode'], mode)
             keys.press(other)
@@ -222,9 +222,37 @@ class DictationCancellationTests(unittest.TestCase):
             self.assertTrue(self.dictation.pressed)
             keys.release(mode, physically_down=True)
             self.assertTrue(self.dictation.pressed)
-            keys.release(mode)
+            keys.release(mode, timestamp=1100)
             self.assertFalse(self.dictation.pressed)
             self.dictation.cancel_current()
+
+    def test_tap_locks_until_next_matching_press(self):
+        keys = listener.PushToTalk(self.dictation)
+        for mode, other in [('write', 'transcribe'), ('transcribe', 'write')]:
+            keys.press(mode, timestamp=10)
+            op = self.dictation.active
+            keys.release(mode, timestamp=1009)
+            self.assertTrue(op.locked)
+            self.assertEqual(json.loads(listener.STATE.read_text())['detail'], 'locked')
+            keys.press(other)
+            keys.release(other)
+            self.assertTrue(self.dictation.pressed)
+            keys.press(mode)
+            self.assertFalse(self.dictation.pressed)
+            keys.release(mode)
+            self.assertIs(self.dictation.active, op)
+            self.dictation.cancel_current()
+
+    def test_cancel_locked_then_hold_across_timestamp_wrap(self):
+        keys = listener.PushToTalk(self.dictation)
+        keys.press('write', timestamp=5)
+        keys.release('write', timestamp=75)
+        keys.cancel()
+        self.dictation.cancel_current()
+        keys.press('write', timestamp=(1 << 32) - 500)
+        self.assertFalse(self.dictation.active.locked)
+        keys.release('write', timestamp=501)
+        self.assertFalse(self.dictation.pressed)
 
     def test_generation_failure_preserves_instruction_in_clipboard(self):
         listener.CONFIG.write_text(json.dumps({'mode': 'write'}))

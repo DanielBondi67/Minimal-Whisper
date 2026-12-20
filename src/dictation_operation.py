@@ -22,6 +22,7 @@ class DictationOperation:
         self.cancelled = threading.Event()
         self.waveform_stop = threading.Event()
         self.stage = 'recording'
+        self.locked = False
         self.recorder = None
         self.worker = None
         self._lock = threading.Lock()

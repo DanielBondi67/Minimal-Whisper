@@ -40,6 +40,9 @@ def preview(directory):
         snap(window, phase)
         if ctl.overlay.isVisible():
             snap(ctl.overlay, phase + '-overlay')
+        if phase == 'recording':
+            ctl.refresh_overlay({**status, 'detail': 'locked'})
+            snap(ctl.overlay, 'locked-overlay')
         if phase in ('success', 'error'):
             if phase == 'success':
                 ctl.overlay.show_result('Copied', False)

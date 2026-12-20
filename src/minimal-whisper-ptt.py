@@ -128,6 +128,8 @@ class Dictation:
         with self._lock:
             if not self.is_current(operation):
                 return False
+            if state == 'recording' and operation.locked:
+                detail = 'locked'
             set_state(state, detail, waveform, operation.id)
             return True
 
@@ -194,6 +196,12 @@ class Dictation:
                 continue
             except OSError as exc:
                 log(f'could not read live recording waveform: {exc!r}')
+
+    def lock_recording(self):
+        with self._lock:
+            if self.pressed:
+                self.active.locked = True
+                self.publish(self.active, 'recording')
 
     def toggle_recording(self):
         try:
@@ -412,13 +420,13 @@ def main():
                 mode = bindings.get((keycode, event.state & ~(X.LockMask | X.Mod2Mask)))
                 if mode and physically_down:
                     try:
-                        shortcut_gate.press(mode)
+                        shortcut_gate.press(mode, event.time)
                     except Exception as exc:
                         set_state('error', str(exc))
             else:
                 for (key, _mods), mode in bindings.items():
                     if keycode == key:
-                        shortcut_gate.release(mode, physically_down)
+                        shortcut_gate.release(mode, physically_down, event.time)
     except KeyboardInterrupt:
         pass
     finally:

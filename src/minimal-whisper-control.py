@@ -719,7 +719,7 @@ class MainWindow(QMainWindow):
         config = load_config()
         model = config['llm_model' if self.modes[1].isChecked() else 'stt_model']
         key = 'write_shortcut' if self.modes[1].isChecked() else 'shortcut'
-        self.hint.setText('Hold ' + shortcut_label(self.settings[key]))
+        self.hint.setText('Tap or hold ' + shortcut_label(self.settings[key]))
         self.subtitle.setText(model or 'Configure providers')
         self.subtitle.setToolTip(model)
         self.subtitle.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -1063,7 +1063,7 @@ class Controller:
 
     def refresh_waveform(self):
         current = read_json(STATE, {'state': 'stopped'})
-        if current.get('state') != self.last_phase or (
+        if (current.get('state'), current.get('detail') == 'locked') != self.last_phase or (
                 current.get('updated', 0) > self.last_notice and current.get('state') in ('error', 'success')):
             self.refresh_status()
         else:
@@ -1084,6 +1084,8 @@ class Controller:
                 self.overlay.set_feedback()
             self.overlay_operation_id = operation_id
             label = {'delivering': 'INSERTING', 'transcribing': 'PROCESSING', 'generating': 'GENERATING'}.get(state, 'LISTENING')
+            if state == 'recording' and current.get('detail') == 'locked':
+                label = 'LOCKED'
             if self.overlay.label.text() != label:
                 self.overlay.label.setText(label)
             self.overlay.wave.set_live_levels(
@@ -1112,7 +1114,7 @@ class Controller:
             state = 'stopped'
         elif running and state == 'stopped':
             state = 'listening'
-        self.last_phase = current.get('state')
+        self.last_phase = (current.get('state'), current.get('detail') == 'locked')
         self.listener_running = running
         self.refresh_overlay({**current, 'state': state})
 
@@ -1126,7 +1128,9 @@ class Controller:
         self.window.update_service_controls(running, state)
         if state in ('recording', 'transcribing', 'generating', 'delivering'):
             self.window.message.setText({
-                'recording': 'Listening…', 'transcribing': 'Transcribing speech…',
+                'recording': ('Recording locked · Press the same shortcut to finish'
+                              if current.get('detail') == 'locked' else 'Listening…'),
+                'transcribing': 'Transcribing speech…',
                 'generating': 'Writing from your instructions…', 'delivering': 'Inserting text…'
             }[state])
         self.status_action.setText('Not So Minimal Whisper · ' + status)
